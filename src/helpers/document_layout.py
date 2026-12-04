@@ -873,7 +873,9 @@ def _union_line_rects(lines):
     return rect
 
 
-def _split_text_box_around_tables(box, fulltext, table_rects):
+def _split_text_box_around_tables(
+    box, fulltext, table_rects, ignore_invisible=False
+):
     box_rect = pymupdf.Rect(box[:4])
     if not any(box_rect.intersects(table_rect) for table_rect in table_rects):
         return [box], {}
@@ -885,7 +887,7 @@ def _split_text_box_around_tables(box, fulltext, table_rects):
                 textpage=None,
                 blocks=fulltext,
                 clip=box_rect,
-                ignore_invisible=False,
+                ignore_invisible=ignore_invisible,
             )
         ]
     except Exception:
@@ -922,7 +924,9 @@ def _split_text_box_around_tables(box, fulltext, table_rects):
     return split_boxes, textlines_by_box
 
 
-def normalize_layout_boxes(layout_boxes, html_tables, fulltext):
+def normalize_layout_boxes(
+    layout_boxes, html_tables, fulltext, ignore_invisible=False
+):
     """Build opt-in HTML-table layout boxes before reading-order sorting."""
     normalized_boxes, html_tables_by_box = _assign_html_tables_to_boxes(
         layout_boxes,
@@ -946,6 +950,7 @@ def normalize_layout_boxes(layout_boxes, html_tables, fulltext):
             box,
             fulltext,
             table_rects,
+            ignore_invisible=ignore_invisible,
         )
         output_boxes.extend(split_boxes)
         textlines_by_box.update(split_textlines)
@@ -1407,6 +1412,7 @@ def parse_document(
     ocr_function=None,
     render_html_tables=None,
     edge_threshold=None,
+    ignore_alpha=False,
 ) -> ParsedDocument:
     original_path = None
     if isinstance(doc, pymupdf.Document):
@@ -1608,6 +1614,7 @@ def parse_document(
                     new_layout_info,
                     page_html_tables_list,
                     fulltext=[b for b in blocks if b["type"] == 0],
+                    ignore_invisible=bool(ignore_alpha),
                 )
             )
 
@@ -1676,7 +1683,7 @@ def parse_document(
                             textpage=None,
                             blocks=pagelayout.fulltext,
                             clip=clip,
-                            ignore_invisible=False,
+                            ignore_invisible=bool(ignore_alpha),
                             only_horizontal=False,
                         )
                     ]
@@ -1774,7 +1781,7 @@ def parse_document(
                             textpage=None,
                             blocks=pagelayout.fulltext,
                             clip=clip,
-                            ignore_invisible=False,
+                            ignore_invisible=bool(ignore_alpha),
                         )
                     ]
                 # For each title/section_header compute and store the maximum

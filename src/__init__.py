@@ -61,6 +61,7 @@ def _layout_to_markdown(
     force_ocr=False,
     force_text=True,
     header=True,
+    ignore_alpha=False,
     ignore_code=False,
     image_format="png",
     image_path="",
@@ -100,6 +101,7 @@ def _layout_to_markdown(
         ocr_function=ocr_function,
         render_html_tables=render_html_tables,
         edge_threshold=edge_threshold,
+        ignore_alpha=ignore_alpha,
     )
     return parsed_doc.to_markdown(
         header=header,
@@ -130,6 +132,7 @@ def _layout_to_json(
     ocr_function=None,
     render_html_tables=None,
     edge_threshold=None,
+    ignore_alpha=False,
     # unsupported options for pymupdf layout:
     **kwargs,
 ):
@@ -149,6 +152,7 @@ def _layout_to_json(
         ocr_function=ocr_function,
         render_html_tables=render_html_tables,
         edge_threshold=edge_threshold,
+        ignore_alpha=ignore_alpha,
     )
     return parsed_doc.to_json()
 
@@ -159,6 +163,7 @@ def _layout_to_text(
     header=True,
     footer=True,
     pages=None,
+    ignore_alpha=False,
     ignore_code=False,
     show_progress=False,
     force_text=True,
@@ -188,6 +193,7 @@ def _layout_to_text(
         ocr_language=ocr_language,
         ocr_function=ocr_function,
         edge_threshold=edge_threshold,
+        ignore_alpha=ignore_alpha,
     )
     return parsed_doc.to_text(
         header=header,
