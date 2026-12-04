@@ -45,13 +45,13 @@ USE_TESS_OPTIONS = "options" in sig.parameters
 
 
 def get_text(pixmap, irect, language="eng"):
-    """Use Tesseract to extract text from a given bounding box of the pixmap.
+    """Use Tesseract to extract words from a given bounding box of the pixmap.
 
     The irect is expected to contain one line only, so we use
     tessedit_pageseg_mode=7.
     """
     if irect.is_empty:
-        return ""
+        return pymupdf.Rect(), []
     my_irect = irect
     # these options ensure a much improved Tesseract behavior
     options = "tessedit_pageseg_mode=7,preserve_interword_spaces=1"
@@ -69,10 +69,9 @@ def get_text(pixmap, irect, language="eng"):
             language=language,
             tessdata=TESSDATA,
         )
-    doc = pymupdf.open("pdf", data)
-    page = doc[0]
-    # escape MD relevant "|"
-    return page.get_text().strip().replace("|", r"\|")
+    with pymupdf.open("pdf", data) as doc:
+        page = doc[0]
+        return page.rect, page.get_text("words")
 
 
 def exec_ocr_detection(page, det_only, dpi=150, language="eng", keep_ocr_text=False):
@@ -156,18 +155,34 @@ def exec_ocr_detection(page, det_only, dpi=150, language="eng", keep_ocr_text=Fa
         )
 
     # Execute Tesseract's text Recognizer
-    # List of Tesseract text results
+    # List of Tesseract word results (pix_rect, text)
     tess_results = []
 
-    for box, score in result:
+    for box, _score in result:
         irect = pymupdf.IRect(
             min(p[0] for p in box),
             min(p[1] for p in box),
             max(p[0] for p in box),
             max(p[1] for p in box),
         )
-        text = get_text(pix, irect, language=language)
-        tess_results.append((irect, text))
+        res = get_text(pix, irect, language=language)
+        if isinstance(res, str):
+            text = res.strip().replace("|", r"\|")
+            if text:
+                tess_results.append((pymupdf.Rect(irect), text))
+            continue
+        ocr_rect, words = res
+        if not words or ocr_rect.is_empty:
+            continue
+        ocr_to_pix = ocr_rect.torect(pymupdf.Rect(irect))
+        for x0, y0, x1, y1, word_text, *_ in words:
+            text = word_text.strip().replace("|", r"\|")
+            if not text:
+                continue
+            word_rect = pymupdf.Rect(x0, y0, x1, y1) * ocr_to_pix
+            word_rect.y0 = irect.y0
+            word_rect.y1 = irect.y1
+            tess_results.append((word_rect, text))
 
     if not tess_results:
         return
@@ -175,25 +190,22 @@ def exec_ocr_detection(page, det_only, dpi=150, language="eng", keep_ocr_text=Fa
     # insert the OCR font into the page
     page.insert_font(fontname=FONTNAME, fontbuffer=FONT.buffer)
 
-    for irect, text in tess_results:
-        # this is the line box
-        rect = pymupdf.Rect(irect) * matrix
+    span_em = FONT.ascender - FONT.descender
+    for pix_rect, text in tess_results:
+        rect = pix_rect * matrix
+        fontsize = rect.height / span_em if span_em > 0 else rect.height
 
         # this matrix will ensure text width = rect width
-        mat = adjust_width(text, rect.height, rect)
+        mat = adjust_width(text, fontsize, rect)
 
-        # Insert one line of text. Insertion point is the bottom-left box
-        # corner adjusted slightly upwards to account for the descender. Note
-        # that the original is unknown, so descender -0.2 is best guess only.
-        # Also true for the font size: guessed to be rectangle height.
-        # NOTE: Guesses could be improved by checking actual text content for
-        # the presence of descenders and uppercase letters.
+        # Insert one word of text. Insertion point is the bottom-left box
+        # corner adjusted slightly upwards to account for the descender.
         page.insert_text(
             rect.bl + (0, -0.2 * rect.height),  # insertion point
             text,  # text to render
-            fontsize=rect.height,  # take this as font size
+            fontsize=fontsize,
             fontname=FONTNAME,  # fallback font
-            morph=(rect.bl, mat),  # adjust width to fit the line box
+            morph=(rect.bl, mat),  # adjust width to fit the word box
         )
 
 
